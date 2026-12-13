@@ -5,16 +5,17 @@ export class MovieResponseDto {
   @ApiProperty({ format: 'uuid', example: 'c4e5f6a7-b8c9-4012-9def-0123456789ab' })
   id: string;
 
-  @ApiPropertyOptional({ nullable: true, example: '1' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: '1' })
   swapiUid: string | null;
 
   @ApiProperty({ example: 'A New Hope' })
   title: string;
 
-  @ApiPropertyOptional({ nullable: true, example: 4 })
+  @ApiPropertyOptional({ type: 'integer', nullable: true, example: 4 })
   episodeId: number | null;
 
   @ApiPropertyOptional({
+    type: String,
     nullable: true,
     example: 'It is a period of civil war...',
   })
@@ -26,10 +27,16 @@ export class MovieResponseDto {
   @ApiProperty({ example: 'Gary Kurtz, Rick McCallum' })
   producer: string;
 
-  @ApiProperty({ example: '1977-05-25', description: 'ISO 8601 date (YYYY-MM-DD)' })
+  @ApiProperty({
+    format: 'date',
+    example: '1977-05-25',
+    description: 'ISO 8601 date (YYYY-MM-DD)',
+  })
   releaseDate: string;
 
   @ApiPropertyOptional({
+    type: String,
+    format: 'uri',
     nullable: true,
     example: 'https://www.swapi.tech/api/films/1',
   })
@@ -59,16 +66,16 @@ export class MovieResponseDto {
 }
 
 export class PaginationMetaDto {
-  @ApiProperty({ example: 1 })
+  @ApiProperty({ type: 'integer', example: 1 })
   page: number;
 
-  @ApiProperty({ example: 20 })
+  @ApiProperty({ type: 'integer', example: 20 })
   limit: number;
 
-  @ApiProperty({ example: 6 })
+  @ApiProperty({ type: 'integer', example: 6 })
   total: number;
 
-  @ApiProperty({ example: 1 })
+  @ApiProperty({ type: 'integer', example: 1 })
   totalPages: number;
 }
 
@@ -82,12 +89,14 @@ export class PaginatedMoviesResponseDto {
 
 export class SyncMoviesResponseDto {
   @ApiProperty({
+    type: 'integer',
     description: 'Number of films synchronized from swapi.tech',
     example: 6,
   })
   synced: number;
 
   @ApiProperty({
+    format: 'date-time',
     description: 'UTC ISO timestamp when synchronization finished',
     example: '2026-12-13T13:00:00.000Z',
   })

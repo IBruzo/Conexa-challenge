@@ -21,7 +21,12 @@ export class CreateMovieDto {
   @MaxLength(255)
   title: string;
 
-  @ApiPropertyOptional({ example: 4 })
+  @ApiPropertyOptional({
+    type: 'integer',
+    minimum: 1,
+    maximum: MAX_PG_INT,
+    example: 4,
+  })
   @IsOptional()
   @IsInt()
   @Min(1)
@@ -46,14 +51,21 @@ export class CreateMovieDto {
   @MaxLength(255)
   producer: string;
 
-  @ApiProperty({ example: '2016-12-16', description: 'ISO 8601 date (YYYY-MM-DD)' })
+  @ApiProperty({
+    format: 'date',
+    example: '2016-12-16',
+    description: 'ISO 8601 date (YYYY-MM-DD)',
+  })
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
     message: 'releaseDate must be a YYYY-MM-DD date string',
   })
   @IsDateString({ strict: true })
   releaseDate: string;
 
-  @ApiPropertyOptional({ example: 'https://www.swapi.tech/api/films/99' })
+  @ApiPropertyOptional({
+    format: 'uri',
+    example: 'https://www.swapi.tech/api/films/99',
+  })
   @IsOptional()
   @IsUrl({ protocols: ['https'], require_protocol: true })
   @MaxLength(512)

@@ -21,6 +21,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiServiceUnavailableResponse,
   ApiTags,
   ApiTooManyRequestsResponse,
@@ -85,6 +86,7 @@ export class MoviesController {
   @Get(':id')
   @Can(MoviePolicy, 'viewDetail')
   @ApiBearerAuth()
+  @ApiParam({ name: 'id', type: String, format: 'uuid', description: 'Movie UUID' })
   @ApiOperation({ summary: 'Get details of a specific movie (REGULAR only)' })
   @ApiOkResponse({
     description: 'Movie details',
@@ -116,6 +118,7 @@ export class MoviesController {
   @Patch(':id')
   @Can(MoviePolicy, 'manage')
   @ApiBearerAuth()
+  @ApiParam({ name: 'id', type: String, format: 'uuid', description: 'Movie UUID' })
   @ApiOperation({ summary: 'Update an existing movie (ADMIN only)' })
   @ApiOkResponse({
     description: 'Movie updated',
@@ -138,6 +141,7 @@ export class MoviesController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @Can(MoviePolicy, 'manage')
   @ApiBearerAuth()
+  @ApiParam({ name: 'id', type: String, format: 'uuid', description: 'Movie UUID' })
   @ApiOperation({ summary: 'Delete a movie (ADMIN only)' })
   @ApiNoContentResponse({ description: 'Movie deleted' })
   @ApiBadRequestResponse({ description: 'Invalid movie UUID' })

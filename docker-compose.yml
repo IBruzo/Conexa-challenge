@@ -17,5 +17,35 @@ services:
       timeout: 5s
       retries: 10
 
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: conexa-movies-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-conexa_movies}
+      JWT_SECRET: ${JWT_SECRET:-replace-with-a-strong-secret-at-least-32-chars-long}
+      JWT_TTL: ${JWT_TTL:-15m}
+      SWAPI_BASE_URL: ${SWAPI_BASE_URL:-https://www.swapi.tech/api}
+      SWAPI_TIMEOUT_MS: ${SWAPI_TIMEOUT_MS:-10000}
+      ENABLE_CRON: ${ENABLE_CRON:-true}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@conexa.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin1234!}
+      ADMIN_NAME: ${ADMIN_NAME:-Admin User}
+    ports:
+      - '${PORT:-3000}:3000'
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:3000/health || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
 volumes:
   postgres_data:

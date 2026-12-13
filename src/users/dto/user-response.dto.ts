@@ -6,7 +6,7 @@ export class UserResponseDto {
   @ApiProperty({ format: 'uuid', example: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890' })
   id: string;
 
-  @ApiProperty({ example: 'luke.skywalker@rebellion.org' })
+  @ApiProperty({ format: 'email', example: 'luke.skywalker@rebellion.org' })
   email: string;
 
   @ApiProperty({ example: 'Luke Skywalker' })

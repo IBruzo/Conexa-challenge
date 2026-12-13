@@ -9,6 +9,7 @@ export class AuthResponseDto {
   accessToken: string;
 
   @ApiProperty({
+    type: 'integer',
     description: 'Access token lifetime in seconds',
     example: 900,
   })
