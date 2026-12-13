@@ -11,7 +11,8 @@ NestJS API for managing Star Wars movies synced from [swapi.tech](https://www.sw
 - **`src/security/`**: HTTPS enforcement middleware (`308` redirect for `GET`/`HEAD`, `426` for other methods) and per-user/per-IP rate limiting via `@nestjs/throttler`.
 - **`src/swapi/`**: HTTP client for `GET https://www.swapi.tech/api/films` with retries, timeouts, and Zod payload validation.
 - **`src/movies/`**: `Movie` entity, `MoviePolicy` (`@nestjs/authorization`), CRUD endpoints, SWAPI upsert sync (`POST /movies/sync`), and daily cron sync (`MoviesSyncCron`).
-- **`src/health/`**: Public `GET /health` database readiness check.
+- **`src/common/`**: Structured HTTP request logging and `X-Request-Id` correlation middleware (`request-logging.middleware.ts`).
+- **`src/health/`**: Public `GET /health` database readiness check (exempt from rate limiting and HTTPS redirects).
 
 ## Access control matrix
 
@@ -64,6 +65,46 @@ docker compose up -d postgres
 npm run migration:run
 npm run seed
 npm run start:dev
+```
+
+## Quick API walkthrough
+
+All endpoints can be tested interactively in Swagger UI (`http://localhost:3000/api/docs` — click **Authorize** and paste your JWT), or via `curl`:
+
+1. **Log in as the seeded `ADMIN`** (the catalog starts empty until synced or created):
+   ```bash
+   ADMIN_TOKEN=$(curl -s -X POST http://localhost:3000/auth/login \
+     -H "Content-Type: application/json" \
+     -d '{"email":"admin@conexa.local","password":"Admin1234!"}' | node -pe "JSON.parse(fs.readFileSync(0,'utf8')).accessToken")
+   ```
+
+2. **Sync Star Wars films from `swapi.tech` (`ADMIN` only):**
+   ```bash
+   curl -s -X POST http://localhost:3000/movies/sync \
+     -H "Authorization: Bearer $ADMIN_TOKEN"
+   ```
+
+3. **List movies publicly (paginated):**
+   ```bash
+   curl -s "http://localhost:3000/movies?page=1&limit=10"
+   ```
+
+4. **Sign up as a `REGULAR` user and fetch movie details (`REGULAR` only — `ADMIN` receives `403`):**
+   ```bash
+   REGULAR_TOKEN=$(curl -s -X POST http://localhost:3000/auth/signup \
+     -H "Content-Type: application/json" \
+     -d '{"email":"luke@rebellion.org","name":"Luke Skywalker","password":"MayTheForce2026!"}' | node -pe "JSON.parse(fs.readFileSync(0,'utf8')).accessToken")
+
+   MOVIE_ID=$(curl -s "http://localhost:3000/movies?limit=1" | node -pe "JSON.parse(fs.readFileSync(0,'utf8')).data[0].id")
+
+   curl -s "http://localhost:3000/movies/$MOVIE_ID" \
+     -H "Authorization: Bearer $REGULAR_TOKEN"
+   ```
+
+To inspect structured request and domain logs while running with Docker:
+
+```bash
+docker compose logs -f api
 ```
 
 ## Testing and quality
