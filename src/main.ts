@@ -1,4 +1,4 @@
-import { ConsoleLogger } from '@nestjs/common';
+import { ConsoleLogger, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -15,7 +15,7 @@ async function bootstrap() {
       logLevels: isProduction
         ? ['log', 'warn', 'error', 'fatal']
         : ['log', 'warn', 'error', 'fatal', 'debug'],
-      redact: ['password', 'authorization'],
+      redact: ['password', 'passwordHash', 'authorization', 'accessToken', 'token'],
     }),
   });
 
@@ -28,5 +28,12 @@ async function bootstrap() {
 
   const port = config.get('PORT', { infer: true });
   await app.listen(port, '0.0.0.0');
+
+  const logger = new Logger('Bootstrap');
+  logger.log('Application listening', {
+    port,
+    env: config.get('NODE_ENV', { infer: true }),
+    swaggerEnabled: config.get('ENABLE_SWAGGER', { infer: true }),
+  });
 }
 await bootstrap();

@@ -695,6 +695,21 @@ describe('Endpoint Security Audit Suite (e2e)', () => {
       expect(res.headers['x-content-type-options']).toBe('nosniff');
       expect(res.headers['x-frame-options']).toBe('DENY');
       expect(res.headers['referrer-policy']).toBe('no-referrer');
+      expect(res.headers['x-request-id']).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+      );
+
+      const echoed = await request(server)
+        .get('/movies')
+        .set('X-Request-Id', 'trace-abc-123')
+        .expect(200);
+      expect(echoed.headers['x-request-id']).toBe('trace-abc-123');
+
+      const sanitized = await request(server)
+        .get('/movies')
+        .set('X-Request-Id', 'bad id with spaces!')
+        .expect(200);
+      expect(sanitized.headers['x-request-id']).not.toBe('bad id with spaces!');
 
       await request(server).get('/api/docs').expect(404);
       await request(server).get('/api/docs-json').expect(404);

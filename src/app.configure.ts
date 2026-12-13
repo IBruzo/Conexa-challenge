@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import { createRequestLoggingMiddleware } from './common/request-logging.middleware.js';
 import type { EnvConfig } from './config/env.schema.js';
 import { createHttpsEnforcementMiddleware } from './security/https-enforcement.middleware.js';
 
@@ -25,6 +26,8 @@ export function configureApp(
 
   app.disable('x-powered-by');
   app.set('trust proxy', parseTrustProxy(trustProxy));
+
+  app.use(createRequestLoggingMiddleware());
 
   app.use(
     createHttpsEnforcementMiddleware({
@@ -52,7 +55,8 @@ export function configureApp(
   app.enableCors({
     origin: corsOrigins.length > 0 ? corsOrigins : false,
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+    exposedHeaders: ['X-Request-Id'],
   });
 
   app.enableShutdownHooks();

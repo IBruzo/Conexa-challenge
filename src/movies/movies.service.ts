@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -18,6 +19,8 @@ import { Movie } from './entities/movie.entity.js';
 
 @Injectable()
 export class MoviesService {
+  private readonly logger = new Logger(MoviesService.name);
+
   constructor(
     @InjectRepository(Movie)
     private readonly moviesRepository: Repository<Movie>,
@@ -68,6 +71,7 @@ export class MoviesService {
       swapiUid: null,
     });
     const saved = await this.moviesRepository.save(entity);
+    this.logger.log('Movie created', { movieId: saved.id });
     return MovieResponseDto.fromEntity(saved);
   }
 
@@ -86,6 +90,10 @@ export class MoviesService {
     if (!result.affected) {
       throw new NotFoundException(`Movie with id "${id}" does not exist`);
     }
+    this.logger.log('Movie updated', {
+      movieId: id,
+      fields: Object.keys(updates),
+    });
     return this.findOne(id);
   }
 
@@ -94,6 +102,7 @@ export class MoviesService {
     if (!result.affected) {
       throw new NotFoundException(`Movie with id "${id}" does not exist`);
     }
+    this.logger.log('Movie deleted', { movieId: id });
   }
 
   async syncFromSwapi(): Promise<SyncMoviesResponseDto> {
@@ -102,6 +111,8 @@ export class MoviesService {
     if (films.length > 0) {
       await this.moviesRepository.upsert(films, ['swapiUid']);
     }
+
+    this.logger.log('SWAPI sync completed', { synced: films.length });
 
     return {
       synced: films.length,
