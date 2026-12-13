@@ -7,6 +7,7 @@ import {
 } from '@nestjs/swagger';
 import { Public } from '@nestjs/authentication';
 import { DataSource } from 'typeorm';
+import { HealthResponseDto } from './dto/health-response.dto.js';
 
 @ApiTags('Health')
 @Controller('health')
@@ -15,10 +16,16 @@ export class HealthController {
 
   @Public()
   @Get()
-  @ApiOperation({ summary: 'Health and database readiness check' })
-  @ApiOkResponse({ description: 'Service and database are reachable' })
-  @ApiServiceUnavailableResponse({ description: 'Database is unreachable' })
-  async check() {
+  @ApiOperation({ summary: 'Readiness check including database connectivity' })
+  @ApiOkResponse({
+    description: 'Service and database are reachable',
+    type: HealthResponseDto,
+  })
+  @ApiServiceUnavailableResponse({
+    description: 'Database is unreachable',
+    type: HealthResponseDto,
+  })
+  async check(): Promise<HealthResponseDto> {
     const timestamp = new Date().toISOString();
     try {
       await this.dataSource.query('SELECT 1');

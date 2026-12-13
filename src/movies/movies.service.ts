@@ -1,15 +1,20 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { SwapiClient } from '../swapi/swapi.client.js';
 import type { CreateMovieDto } from './dto/create-movie.dto.js';
+import type { ListMoviesQueryDto } from './dto/list-movies-query.dto.js';
+import {
+  MovieResponseDto,
+  type PaginatedMoviesResponseDto,
+  type SyncMoviesResponseDto,
+} from './dto/movie-response.dto.js';
 import type { UpdateMovieDto } from './dto/update-movie.dto.js';
 import { Movie } from './entities/movie.entity.js';
-
-export interface SyncMoviesResult {
-  synced: number;
-  syncedAt: string;
-}
 
 @Injectable()
 export class MoviesService {
@@ -19,21 +24,39 @@ export class MoviesService {
     private readonly swapiClient: SwapiClient,
   ) {}
 
-  findAll(): Promise<Movie[]> {
-    return this.moviesRepository.find({
+  async findAll(
+    query: Pick<ListMoviesQueryDto, 'page' | 'limit'>,
+  ): Promise<PaginatedMoviesResponseDto> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const skip = (page - 1) * limit;
+
+    const [movies, total] = await this.moviesRepository.findAndCount({
       order: { releaseDate: 'ASC', title: 'ASC' },
+      skip,
+      take: limit,
     });
+
+    return {
+      data: movies.map((movie) => MovieResponseDto.fromEntity(movie)),
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages: total === 0 ? 0 : Math.ceil(total / limit),
+      },
+    };
   }
 
-  async findOne(id: string): Promise<Movie> {
+  async findOne(id: string): Promise<MovieResponseDto> {
     const movie = await this.moviesRepository.findOne({ where: { id } });
     if (!movie) {
-      throw new NotFoundException(`Movie with id "${id}" not found`);
+      throw new NotFoundException(`Movie with id "${id}" does not exist`);
     }
-    return movie;
+    return MovieResponseDto.fromEntity(movie);
   }
 
-  create(dto: CreateMovieDto): Promise<Movie> {
+  async create(dto: CreateMovieDto): Promise<MovieResponseDto> {
     const entity = this.moviesRepository.create({
       title: dto.title,
       episodeId: dto.episodeId ?? null,
@@ -44,13 +67,24 @@ export class MoviesService {
       swapiUrl: dto.swapiUrl ?? null,
       swapiUid: null,
     });
-    return this.moviesRepository.save(entity);
+    const saved = await this.moviesRepository.save(entity);
+    return MovieResponseDto.fromEntity(saved);
   }
 
-  async update(id: string, dto: UpdateMovieDto): Promise<Movie> {
-    const result = await this.moviesRepository.update({ id }, dto);
+  async update(id: string, dto: UpdateMovieDto): Promise<MovieResponseDto> {
+    const updates = Object.fromEntries(
+      Object.entries(dto).filter(([, value]) => value !== undefined),
+    ) as UpdateMovieDto;
+
+    if (Object.keys(updates).length === 0) {
+      throw new BadRequestException(
+        'Update payload cannot be empty. Provide at least one field to update (title, episodeId, openingCrawl, director, producer, releaseDate, or swapiUrl).',
+      );
+    }
+
+    const result = await this.moviesRepository.update({ id }, updates);
     if (!result.affected) {
-      throw new NotFoundException(`Movie with id "${id}" not found`);
+      throw new NotFoundException(`Movie with id "${id}" does not exist`);
     }
     return this.findOne(id);
   }
@@ -58,11 +92,11 @@ export class MoviesService {
   async remove(id: string): Promise<void> {
     const result = await this.moviesRepository.delete({ id });
     if (!result.affected) {
-      throw new NotFoundException(`Movie with id "${id}" not found`);
+      throw new NotFoundException(`Movie with id "${id}" does not exist`);
     }
   }
 
-  async syncFromSwapi(): Promise<SyncMoviesResult> {
+  async syncFromSwapi(): Promise<SyncMoviesResponseDto> {
     const films = await this.swapiClient.fetchFilms();
 
     if (films.length > 0) {

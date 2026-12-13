@@ -1,14 +1,10 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PasswordHasher, TokenService } from '@nestjs/authentication';
-import { UsersService, type PublicUser } from '../users/users.service.js';
+import { UserResponseDto } from '../users/dto/user-response.dto.js';
+import { UsersService } from '../users/users.service.js';
+import type { AuthResponseDto } from './dto/auth-response.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
 import type { SignupDto } from './dto/signup.dto.js';
-
-export interface AuthTokenResponse {
-  accessToken: string;
-  expiresIn: number;
-  user: PublicUser;
-}
 
 @Injectable()
 export class AuthService {
@@ -18,7 +14,7 @@ export class AuthService {
     private readonly tokenService: TokenService,
   ) {}
 
-  async signup(dto: SignupDto): Promise<AuthTokenResponse> {
+  async signup(dto: SignupDto): Promise<AuthResponseDto> {
     const passwordHash = await this.passwordHasher.hash(dto.password);
     const user = await this.usersService.createRegularUser({
       email: dto.email,
@@ -32,11 +28,11 @@ export class AuthService {
     return {
       accessToken: issued.accessToken,
       expiresIn: issued.expiresIn,
-      user,
+      user: UserResponseDto.fromUser(user),
     };
   }
 
-  async login(dto: LoginDto): Promise<AuthTokenResponse> {
+  async login(dto: LoginDto): Promise<AuthResponseDto> {
     const found = await this.usersService.findCredentialsByEmail(dto.email);
     const valid = await this.passwordHasher.verify(
       dto.password,
@@ -44,7 +40,9 @@ export class AuthService {
     );
 
     if (!valid || !found) {
-      throw new UnauthorizedException('Invalid email or password');
+      throw new UnauthorizedException(
+        'Invalid email or password. Verify your credentials and try again.',
+      );
     }
 
     if (this.passwordHasher.needsRehash(found.passwordHash)) {
@@ -59,7 +57,7 @@ export class AuthService {
     return {
       accessToken: issued.accessToken,
       expiresIn: issued.expiresIn,
-      user: found.user,
+      user: UserResponseDto.fromUser(found.user),
     };
   }
 }

@@ -9,8 +9,10 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
@@ -24,9 +26,14 @@ import {
 import { Public } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { CreateMovieDto } from './dto/create-movie.dto.js';
+import { ListMoviesQueryDto } from './dto/list-movies-query.dto.js';
+import {
+  MovieResponseDto,
+  PaginatedMoviesResponseDto,
+  SyncMoviesResponseDto,
+} from './dto/movie-response.dto.js';
 import { UpdateMovieDto } from './dto/update-movie.dto.js';
-import type { Movie } from './entities/movie.entity.js';
-import { MoviesService, type SyncMoviesResult } from './movies.service.js';
+import { MoviesService } from './movies.service.js';
 import { MoviePolicy } from './policies/movie.policy.js';
 
 @ApiTags('Movies')
@@ -36,10 +43,16 @@ export class MoviesController {
 
   @Public()
   @Get()
-  @ApiOperation({ summary: 'List all movies (public)' })
-  @ApiOkResponse({ description: 'List of movies' })
-  findAll(): Promise<Movie[]> {
-    return this.moviesService.findAll();
+  @ApiOperation({ summary: 'List movies with pagination (public)' })
+  @ApiOkResponse({
+    description: 'Paginated list of movies',
+    type: PaginatedMoviesResponseDto,
+  })
+  @ApiBadRequestResponse({ description: 'Invalid pagination query parameters' })
+  findAll(
+    @Query() query: ListMoviesQueryDto,
+  ): Promise<PaginatedMoviesResponseDto> {
+    return this.moviesService.findAll(query);
   }
 
   @Post('sync')
@@ -47,10 +60,13 @@ export class MoviesController {
   @Can(MoviePolicy, 'manage')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Synchronize movies from swapi.tech (ADMIN only)' })
-  @ApiOkResponse({ description: 'Sync completed idempotently' })
+  @ApiOkResponse({
+    description: 'Sync completed idempotently',
+    type: SyncMoviesResponseDto,
+  })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT' })
   @ApiForbiddenResponse({ description: 'Requires ADMIN role' })
-  sync(): Promise<SyncMoviesResult> {
+  sync(): Promise<SyncMoviesResponseDto> {
     return this.moviesService.syncFromSwapi();
   }
 
@@ -58,11 +74,15 @@ export class MoviesController {
   @Can(MoviePolicy, 'viewDetail')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get details of a specific movie (REGULAR only)' })
-  @ApiOkResponse({ description: 'Movie details' })
+  @ApiOkResponse({
+    description: 'Movie details',
+    type: MovieResponseDto,
+  })
+  @ApiBadRequestResponse({ description: 'Invalid movie UUID' })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT' })
   @ApiForbiddenResponse({ description: 'Requires REGULAR role' })
-  @ApiNotFoundResponse({ description: 'Movie not found' })
-  findOne(@Param('id', ParseUUIDPipe) id: string): Promise<Movie> {
+  @ApiNotFoundResponse({ description: 'Movie does not exist' })
+  findOne(@Param('id', ParseUUIDPipe) id: string): Promise<MovieResponseDto> {
     return this.moviesService.findOne(id);
   }
 
@@ -70,10 +90,14 @@ export class MoviesController {
   @Can(MoviePolicy, 'manage')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create a new movie (ADMIN only)' })
-  @ApiCreatedResponse({ description: 'Movie created' })
+  @ApiCreatedResponse({
+    description: 'Movie created',
+    type: MovieResponseDto,
+  })
+  @ApiBadRequestResponse({ description: 'Invalid movie payload' })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT' })
   @ApiForbiddenResponse({ description: 'Requires ADMIN role' })
-  create(@Body() dto: CreateMovieDto): Promise<Movie> {
+  create(@Body() dto: CreateMovieDto): Promise<MovieResponseDto> {
     return this.moviesService.create(dto);
   }
 
@@ -81,14 +105,20 @@ export class MoviesController {
   @Can(MoviePolicy, 'manage')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update an existing movie (ADMIN only)' })
-  @ApiOkResponse({ description: 'Movie updated' })
+  @ApiOkResponse({
+    description: 'Movie updated',
+    type: MovieResponseDto,
+  })
+  @ApiBadRequestResponse({
+    description: 'Invalid movie UUID, empty update payload, or invalid field values',
+  })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT' })
   @ApiForbiddenResponse({ description: 'Requires ADMIN role' })
-  @ApiNotFoundResponse({ description: 'Movie not found' })
+  @ApiNotFoundResponse({ description: 'Movie does not exist' })
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateMovieDto,
-  ): Promise<Movie> {
+  ): Promise<MovieResponseDto> {
     return this.moviesService.update(id, dto);
   }
 
@@ -98,9 +128,10 @@ export class MoviesController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Delete a movie (ADMIN only)' })
   @ApiNoContentResponse({ description: 'Movie deleted' })
+  @ApiBadRequestResponse({ description: 'Invalid movie UUID' })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT' })
   @ApiForbiddenResponse({ description: 'Requires ADMIN role' })
-  @ApiNotFoundResponse({ description: 'Movie not found' })
+  @ApiNotFoundResponse({ description: 'Movie does not exist' })
   remove(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     return this.moviesService.remove(id);
   }

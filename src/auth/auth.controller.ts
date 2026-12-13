@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
   ApiConflictResponse,
   ApiCreatedResponse,
@@ -10,8 +11,10 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser, Public } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
+import { UserResponseDto } from '../users/dto/user-response.dto.js';
 import type { PublicUser } from '../users/users.service.js';
-import { AuthService, type AuthTokenResponse } from './auth.service.js';
+import { AuthService } from './auth.service.js';
+import { AuthResponseDto } from './dto/auth-response.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { SignupDto } from './dto/signup.dto.js';
 
@@ -23,9 +26,13 @@ export class AuthController {
   @Public()
   @Post('signup')
   @ApiOperation({ summary: 'Register a new REGULAR user and return a JWT' })
-  @ApiCreatedResponse({ description: 'User created and JWT issued' })
+  @ApiCreatedResponse({
+    description: 'User created and JWT issued',
+    type: AuthResponseDto,
+  })
+  @ApiBadRequestResponse({ description: 'Invalid signup payload' })
   @ApiConflictResponse({ description: 'Email is already registered' })
-  signup(@Body() dto: SignupDto): Promise<AuthTokenResponse> {
+  signup(@Body() dto: SignupDto): Promise<AuthResponseDto> {
     return this.authService.signup(dto);
   }
 
@@ -33,9 +40,13 @@ export class AuthController {
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Authenticate user and obtain a JWT access token' })
-  @ApiOkResponse({ description: 'Authentication succeeded' })
+  @ApiOkResponse({
+    description: 'Authentication succeeded',
+    type: AuthResponseDto,
+  })
+  @ApiBadRequestResponse({ description: 'Invalid login payload' })
   @ApiUnauthorizedResponse({ description: 'Invalid email or password' })
-  login(@Body() dto: LoginDto): Promise<AuthTokenResponse> {
+  login(@Body() dto: LoginDto): Promise<AuthResponseDto> {
     return this.authService.login(dto);
   }
 
@@ -43,9 +54,12 @@ export class AuthController {
   @Can.Anyone()
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Return the currently authenticated user profile' })
-  @ApiOkResponse({ description: 'Authenticated user profile' })
+  @ApiOkResponse({
+    description: 'Authenticated user profile',
+    type: UserResponseDto,
+  })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT' })
-  me(@CurrentUser() user: PublicUser): PublicUser {
-    return user;
+  me(@CurrentUser() user: PublicUser): UserResponseDto {
+    return UserResponseDto.fromUser(user);
   }
 }
