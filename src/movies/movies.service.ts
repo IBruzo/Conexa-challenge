@@ -6,7 +6,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, QueryFailedError, Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
+import { isPgUniqueViolation } from '../database/pg-errors.js';
 import { SwapiClient } from '../swapi/swapi.client.js';
 import type { SwapiMoviePayload } from '../swapi/swapi.types.js';
 import type { CreateMovieDto } from './dto/create-movie.dto.js';
@@ -117,7 +118,7 @@ export class MoviesService {
       this.logger.log('Movie created', { movieId: saved.id });
       return MovieResponseDto.fromEntity(saved);
     } catch (error) {
-      if (this.isUniqueViolation(error)) {
+      if (isPgUniqueViolation(error)) {
         throw new ConflictException(
           'A movie with this title and release date already exists',
         );
@@ -141,7 +142,7 @@ export class MoviesService {
     try {
       result = await this.moviesRepository.update({ id }, updates);
     } catch (error) {
-      if (this.isUniqueViolation(error)) {
+      if (isPgUniqueViolation(error)) {
         throw new ConflictException(
           'A movie with this title and release date already exists',
         );
@@ -174,7 +175,16 @@ export class MoviesService {
 
     if (uniqueFilms.length > 0) {
       await this.linkManualDuplicatesBeforeSync(uniqueFilms);
-      await this.moviesRepository.upsert(uniqueFilms, ['swapiUid']);
+      try {
+        await this.moviesRepository.upsert(uniqueFilms, ['swapiUid']);
+      } catch (error) {
+        if (isPgUniqueViolation(error)) {
+          throw new ConflictException(
+            'A SWAPI film conflicts with an existing movie title and release date',
+          );
+        }
+        throw error;
+      }
     }
 
     this.logger.log('SWAPI sync completed', { synced: uniqueFilms.length });
@@ -215,16 +225,10 @@ export class MoviesService {
           { swapiUid: match.swapiUid },
         );
       } catch (error) {
-        if (!this.isUniqueViolation(error)) {
+        if (!isPgUniqueViolation(error)) {
           throw error;
         }
       }
     }
-  }
-
-  private isUniqueViolation(error: unknown): boolean {
-    if (!(error instanceof QueryFailedError)) return false;
-    const driverError = error.driverError as { code?: string } | undefined;
-    return driverError?.code === '23505';
   }
 }

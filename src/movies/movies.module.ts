@@ -11,6 +11,5 @@ import { MoviePolicy } from './policies/movie.policy.js';
   imports: [TypeOrmModule.forFeature([Movie]), SwapiModule],
   controllers: [MoviesController],
   providers: [MoviesService, MoviesSyncCron, MoviePolicy],
-  exports: [MoviesService],
 })
 export class MoviesModule {}

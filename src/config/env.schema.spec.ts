@@ -72,4 +72,13 @@ describe('validateEnv', () => {
       validateEnv({ ...validBase, HTTPS_REDIRECT_HOST: 'evil.com/path' }),
     ).toThrow(/HTTPS_REDIRECT_HOST/);
   });
+
+  it('rejects malformed or zero JWT_TTL values', () => {
+    expect(() =>
+      validateEnv({ ...validBase, JWT_TTL: 'forever' }),
+    ).toThrow(/JWT_TTL/);
+    expect(() =>
+      validateEnv({ ...validBase, JWT_TTL: '0m' }),
+    ).toThrow(/JWT_TTL/);
+  });
 });

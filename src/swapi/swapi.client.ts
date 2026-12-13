@@ -95,6 +95,7 @@ export class SwapiClient {
       const retryable = response.status === 429 || response.status >= 500;
       if (retryable && attempt < MAX_RETRIES) {
         const delayMs = this.resolveRetryDelayMs(response, attempt);
+        await response.body?.cancel();
         this.logger.warn(
           `SWAPI responded with HTTP ${response.status} (attempt ${attempt + 1}/${MAX_RETRIES + 1}); retrying in ${delayMs}ms`,
         );
@@ -102,6 +103,7 @@ export class SwapiClient {
         continue;
       }
 
+      await response.body?.cancel();
       this.logger.error(`SWAPI returned HTTP ${response.status}`);
       if (response.status === 429) {
         throw new ServiceUnavailableException(

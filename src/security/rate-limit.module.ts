@@ -30,6 +30,5 @@ interface RequestWithOptionalUser {
     ThrottlerGuard,
     { provide: APP_GUARD, useExisting: ThrottlerGuard },
   ],
-  exports: [ThrottlerGuard],
 })
 export class RateLimitModule {}

@@ -1,6 +1,7 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryFailedError, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
+import { isPgUniqueViolation } from '../database/pg-errors.js';
 import { User } from './entities/user.entity.js';
 import { UserRole } from './enums/user-role.enum.js';
 
@@ -53,7 +54,7 @@ export class UsersService {
       const { passwordHash: _, ...publicUser } = saved;
       return publicUser;
     } catch (error) {
-      if (this.isUniqueViolation(error)) {
+      if (isPgUniqueViolation(error)) {
         throw new ConflictException('A user with this email already exists');
       }
       throw error;
@@ -62,11 +63,5 @@ export class UsersService {
 
   async updatePasswordHash(id: string, passwordHash: string): Promise<void> {
     await this.usersRepository.update({ id }, { passwordHash });
-  }
-
-  private isUniqueViolation(error: unknown): boolean {
-    if (!(error instanceof QueryFailedError)) return false;
-    const driverError = error.driverError as { code?: string } | undefined;
-    return driverError?.code === '23505';
   }
 }

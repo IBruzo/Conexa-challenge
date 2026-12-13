@@ -27,15 +27,13 @@ A route handler can return a web `Response`, a `ReadableStream` or an async gene
 
 Nest's packages are ESM only, and this project is ESM too: relative imports end in `.js`, `__dirname` doesn't exist (use `import.meta.dirname`), and tests run on Vitest, so mocks are `vi.fn()`, not `jest.fn()`.
 
-In this project, `src/main.ts` creates the app and listens on `PORT` (3000 by default), `src/app.module.ts` is the root module that imports the others, and `AppController` and `AppService` are samples. Unit tests sit beside the code as `*.spec.ts` and the e2e test is in `test/`; Vitest runs them (`npm test`, `npm run test:e2e`).
+In this project, `src/main.ts` creates the app and listens on `PORT` (3000 by default), `src/app.configure.ts` registers shared middleware, pipes, CORS, Helmet, and Swagger, and `src/app.module.ts` is the root module (`HealthModule`, `UsersModule`, `AuthModule`, `MoviesModule`, `RateLimitModule`). Unit tests sit beside the code as `*.spec.ts` and the E2E tests are in `test/`; Vitest runs them (`npm test`, `npm run test:e2e`).
 
 When a task says how to test, follow it. When it says nothing, cover the behaviour you change with focused tests rather than adding broad e2e suites.
 
-## Logging & Observability
+## Logging and observability
 
-- **Stdout-only structured logs:** `src/main.ts` configures Nest's `ConsoleLogger` with `json: true` in production (`NODE_ENV=production`) and field redaction (`password`, `passwordHash`, `authorization`, `accessToken`, `token`). Always pass structured metadata as a second object argument (`this.logger.log('Event', { userId })`), never interpolate secrets into message strings.
-- **Request correlation:** `src/common/request-logging.middleware.ts` adopts safe incoming `X-Request-Id` headers (`/^[a-zA-Z0-9._-]{1,64}$/`) or generates a UUID, echoes `X-Request-Id` on every response, and logs `{ requestId, method, path, statusCode, durationMs, userId? }` on finish (`5xx` -> `error`, `4xx` -> `warn`, healthy `/health` -> `debug`, others -> `log`).
-- **No HTTP `/logs` endpoint:** Do not expose application logs over an API route.
-- **How agents should inspect logs:**
-  - Locally (Docker): run `docker compose logs --tail=100 api` (or `docker compose logs -f api`) and filter by `requestId` (`X-Request-Id`).
-  - Production: query logs/traces through the hosting platform's CLI/MCP or an observability MCP server (such as NestJS Observe MCP, `https://observe-api.nestjs.com/mcp`) rather than scraping the app.
+- `src/main.ts` configures Nest's `ConsoleLogger` with `json: true` in production (`NODE_ENV=production`) and redacts `password`, `passwordHash`, `authorization`, `accessToken`, and `token`. Pass structured metadata as a second object argument (`this.logger.log('Event', { userId })`), and never interpolate secrets into message strings.
+- `src/common/request-logging.middleware.ts` adopts safe incoming `X-Request-Id` headers (`/^[a-zA-Z0-9._-]{1,64}$/`) or generates a UUID, echoes `X-Request-Id` on every response, and logs `{ requestId, method, path, statusCode, durationMs, userId? }` on finish. Responses log at `error` for `5xx`, `warn` for `4xx`, `debug` for healthy `/health` checks, and `log` for all other requests.
+- Do not add an HTTP `/logs` endpoint.
+- To inspect logs locally under Docker, run `docker compose logs --tail=100 api` or `docker compose logs -f api` and filter by `requestId`. In production, query logs and traces through the host platform CLI/MCP or an observability MCP server such as NestJS Observe (`https://observe-api.nestjs.com/mcp`).

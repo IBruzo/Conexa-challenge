@@ -1,3 +1,4 @@
+import type { Duration } from '@nestjs/authentication';
 import { z } from 'zod';
 import { SAFE_HOST_PATTERN } from '../security/https-enforcement.middleware.js';
 
@@ -29,7 +30,14 @@ const baseEnvSchema = z.object({
   JWT_SECRET: z
     .string()
     .min(32, 'JWT_SECRET must be at least 32 characters for HS256'),
-  JWT_TTL: z.string().default('15m'),
+  JWT_TTL: z
+    .string()
+    .regex(
+      /^[1-9]\d*(ms|s|m|h|d|w)$/,
+      'JWT_TTL must be a positive duration such as 15m, 1h, or 7d',
+    )
+    .default('15m')
+    .transform((val) => val as Duration),
   SWAPI_BASE_URL: z.string().url().default('https://www.swapi.tech/api'),
   SWAPI_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
   ENABLE_CRON: optionalBooleanFromEnv.transform((val) => val ?? true),
@@ -108,9 +116,10 @@ export const envSchema = baseEnvSchema
   })
   .transform((data) => ({
     ...data,
-    FORCE_HTTPS: data.FORCE_HTTPS ?? data.NODE_ENV === 'production',
-    ENABLE_SWAGGER: data.ENABLE_SWAGGER ?? data.NODE_ENV !== 'production',
-    TRUST_PROXY: data.TRUST_PROXY ?? (data.NODE_ENV === 'production' ? '1' : 'false'),
+    FORCE_HTTPS: data.FORCE_HTTPS ?? (data.NODE_ENV === 'production'),
+    ENABLE_SWAGGER: data.ENABLE_SWAGGER ?? (data.NODE_ENV !== 'production'),
+    TRUST_PROXY:
+      data.TRUST_PROXY ?? (data.NODE_ENV === 'production' ? '1' : 'false'),
   }));
 
 export type EnvConfig = z.infer<typeof envSchema>;

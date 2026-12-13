@@ -24,19 +24,19 @@
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 ```
 
-NestJS API for managing Star Wars movies synced from [swapi.tech](https://www.swapi.tech/), backed by PostgreSQL and TypeORM with JWT authentication, role-based access control (`REGULAR` and `ADMIN`), filtering & sorting, rate limiting, HTTPS enforcement, structured logging, Swagger docs, and Vitest tests.
+NestJS API for managing Star Wars movies synced from [swapi.tech](https://www.swapi.tech/) and stored in PostgreSQL with TypeORM. It includes JWT authentication, `REGULAR` and `ADMIN` role policies, catalog filtering and sorting, rate limiting, HTTPS enforcement, structured logs, Swagger docs, and Vitest tests.
 
 ## Architecture
 
-- **`src/config/`**: Zod environment validation (`env.schema.ts`).
-- **`src/database/`**: TypeORM `DataSource`, SQL migrations, and the admin seed script (`seed.ts`).
-- **`src/users/`**: `User` entity (`REGULAR` and `ADMIN`), user queries, and unique-email conflict handling (PostgreSQL `23505` returns HTTP `409`).
-- **`src/auth/`**: Default-deny JWT auth using `@nestjs/authentication` (scrypt `PasswordHasher`, `JwtBearerProvider`, and `TokenService`). Public signup always creates a `REGULAR` user.
-- **`src/security/`**: HTTPS enforcement middleware (`308` redirect for `GET`/`HEAD`, `426` for other methods) and per-user/per-IP rate limiting via `@nestjs/throttler`.
-- **`src/swapi/`**: HTTP client for `GET https://www.swapi.tech/api/films` with retries, timeouts, and Zod payload validation.
-- **`src/movies/`**: `Movie` entity, `MoviePolicy` (`@nestjs/authorization`), CRUD endpoints, SWAPI upsert sync (`POST /movies/sync`), and daily cron sync (`MoviesSyncCron`).
-- **`src/common/`**: Structured HTTP request logging and `X-Request-Id` correlation middleware (`request-logging.middleware.ts`).
-- **`src/health/`**: Public `GET /health` database readiness check (exempt from rate limiting and HTTPS redirects).
+- `src/config/`: Zod environment validation (`env.schema.ts`).
+- `src/database/`: TypeORM `DataSource`, SQL migrations, PostgreSQL error helpers, and the admin seed script (`seed.ts`).
+- `src/users/`: `User` entity (`REGULAR` and `ADMIN`), user queries, and unique-email conflict handling (PostgreSQL `23505` returns HTTP `409`).
+- `src/auth/`: Default-deny JWT auth using `@nestjs/authentication` (scrypt `PasswordHasher`, `JwtBearerProvider`, and `TokenService`). Public signup always creates a `REGULAR` user.
+- `src/security/`: HTTPS enforcement middleware (`308` redirect for `GET`/`HEAD`, `426` for other methods) and per-user/per-IP rate limiting via `@nestjs/throttler`.
+- `src/swapi/`: HTTP client for `GET https://www.swapi.tech/api/films` with retries, timeouts, and Zod payload validation.
+- `src/movies/`: `Movie` entity, `MoviePolicy` (`@nestjs/authorization`), CRUD endpoints, duplicate checks, SWAPI upsert sync (`POST /movies/sync`), and daily cron sync (`MoviesSyncCron`).
+- `src/common/`: Structured HTTP request logging and `X-Request-Id` correlation middleware (`request-logging.middleware.ts`).
+- `src/health/`: Public `GET /health` database readiness check (exempt from rate limiting and HTTPS redirects).
 
 ## Access control matrix
 
@@ -53,7 +53,7 @@ NestJS API for managing Star Wars movies synced from [swapi.tech](https://www.sw
 | `DELETE` | `/movies/:id` | `ADMIN` only |
 | `POST` | `/movies/sync` | `ADMIN` only (also runs daily via cron) |
 
-## Local setup (Docker — recommended)
+## Local setup with Docker (recommended)
 
 Only Docker is required. The compose stack starts PostgreSQL, runs migrations, seeds the initial admin user, and boots the API on port `3000`.
 
@@ -93,7 +93,7 @@ npm run start:dev
 
 ## Quick API walkthrough
 
-All endpoints can be tested interactively in Swagger UI (`http://localhost:3000/api/docs` — click **Authorize** and paste your JWT), or via `curl`:
+All endpoints work in Swagger UI at `http://localhost:3000/api/docs` (click **Authorize** and paste your JWT), or via `curl`:
 
 1. **Log in as the seeded `ADMIN`** (the catalog starts empty until synced or created):
    ```bash
@@ -115,7 +115,7 @@ All endpoints can be tested interactively in Swagger UI (`http://localhost:3000/
    curl -s "http://localhost:3000/movies?director=Lucas&episodeId=4"
    ```
 
-4. **Sign up as a `REGULAR` user and fetch movie details (`REGULAR` only — `ADMIN` receives `403`):**
+4. **Sign up as a `REGULAR` user and fetch movie details (`REGULAR` only, `ADMIN` gets `403`):**
    ```bash
    REGULAR_TOKEN=$(curl -s -X POST http://localhost:3000/auth/signup \
      -H "Content-Type: application/json" \
@@ -144,6 +144,4 @@ npm run build     # Production build
 
 ## AI-assisted development (`pstack`)
 
-- **Structured playbooks over free-form generation**: Tasks were broken into small, verifiable iterations—scaffolding the domain and migrations first, then incrementally adding replica-safe cron locking, pagination, SWAPI retry/schema resilience, HTTP security hardening, and Docker packaging.
-- **Engineering principles enforced by workflow**: `pstack` playbooks guided boundary validation (Zod env/SWAPI schemas, strict DTO whitelisting), minimal abstractions, and adversarial security/requirement reviews to catch issues like mass assignment, JWT tampering, HTTPS redirect edge cases, and SSL/migration mismatches.
-- **Verification-first loop**: Every AI-assisted change was gated against real execution—Vitest unit tests, the Supertest E2E and security audit suite, type-aware linting (`oxlint`), and `nest build`—with human review steering architecture and scope decisions.
+I built this API with AI assistance using `pstack` playbooks. I split the work into small steps: database schema and migrations first, then auth, SWAPI retries, advisory-locked cron sync, HTTP security checks, and Docker packaging. Security reviews caught mass assignment, JWT tampering, HTTPS redirect edge cases, and SSL/migration mismatches. After each change, I ran Vitest unit tests, the Supertest E2E suite, `oxlint`, and `nest build`, and reviewed every diff myself.
