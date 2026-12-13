@@ -1,12 +1,14 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, IsNull, QueryFailedError, Repository } from 'typeorm';
 import { SwapiClient } from '../swapi/swapi.client.js';
+import type { SwapiMoviePayload } from '../swapi/swapi.types.js';
 import type { CreateMovieDto } from './dto/create-movie.dto.js';
 import {
   MovieSortField,
@@ -110,9 +112,18 @@ export class MoviesService {
       swapiUrl: dto.swapiUrl ?? null,
       swapiUid: null,
     });
-    const saved = await this.moviesRepository.save(entity);
-    this.logger.log('Movie created', { movieId: saved.id });
-    return MovieResponseDto.fromEntity(saved);
+    try {
+      const saved = await this.moviesRepository.save(entity);
+      this.logger.log('Movie created', { movieId: saved.id });
+      return MovieResponseDto.fromEntity(saved);
+    } catch (error) {
+      if (this.isUniqueViolation(error)) {
+        throw new ConflictException(
+          'A movie with this title and release date already exists',
+        );
+      }
+      throw error;
+    }
   }
 
   async update(id: string, dto: UpdateMovieDto): Promise<MovieResponseDto> {
@@ -126,7 +137,17 @@ export class MoviesService {
       );
     }
 
-    const result = await this.moviesRepository.update({ id }, updates);
+    let result;
+    try {
+      result = await this.moviesRepository.update({ id }, updates);
+    } catch (error) {
+      if (this.isUniqueViolation(error)) {
+        throw new ConflictException(
+          'A movie with this title and release date already exists',
+        );
+      }
+      throw error;
+    }
     if (!result.affected) {
       throw new NotFoundException(`Movie with id "${id}" does not exist`);
     }
@@ -147,16 +168,63 @@ export class MoviesService {
 
   async syncFromSwapi(): Promise<SyncMoviesResponseDto> {
     const films = await this.swapiClient.fetchFilms();
+    const uniqueFilms = [
+      ...new Map(films.map((film) => [film.swapiUid, film])).values(),
+    ];
 
-    if (films.length > 0) {
-      await this.moviesRepository.upsert(films, ['swapiUid']);
+    if (uniqueFilms.length > 0) {
+      await this.linkManualDuplicatesBeforeSync(uniqueFilms);
+      await this.moviesRepository.upsert(uniqueFilms, ['swapiUid']);
     }
 
-    this.logger.log('SWAPI sync completed', { synced: films.length });
+    this.logger.log('SWAPI sync completed', { synced: uniqueFilms.length });
 
     return {
-      synced: films.length,
+      synced: uniqueFilms.length,
       syncedAt: new Date().toISOString(),
     };
+  }
+
+  private async linkManualDuplicatesBeforeSync(
+    films: SwapiMoviePayload[],
+  ): Promise<void> {
+    const releaseDates = [...new Set(films.map((film) => film.releaseDate))];
+    const manualMovies = await this.moviesRepository.find({
+      where: {
+        swapiUid: IsNull(),
+        releaseDate: In(releaseDates),
+      },
+    });
+    if (manualMovies.length === 0) return;
+
+    const filmByKey = new Map(
+      films.map((film) => [
+        `${film.title.trim().toLowerCase()}|${film.releaseDate}`,
+        film,
+      ]),
+    );
+
+    for (const manual of manualMovies) {
+      const key = `${manual.title.trim().toLowerCase()}|${manual.releaseDate}`;
+      const match = filmByKey.get(key);
+      if (!match) continue;
+
+      try {
+        await this.moviesRepository.update(
+          { id: manual.id },
+          { swapiUid: match.swapiUid },
+        );
+      } catch (error) {
+        if (!this.isUniqueViolation(error)) {
+          throw error;
+        }
+      }
+    }
+  }
+
+  private isUniqueViolation(error: unknown): boolean {
+    if (!(error instanceof QueryFailedError)) return false;
+    const driverError = error.driverError as { code?: string } | undefined;
+    return driverError?.code === '23505';
   }
 }

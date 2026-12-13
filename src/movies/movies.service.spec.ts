@@ -1,6 +1,10 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
-import type { Repository } from 'typeorm';
+import { QueryFailedError, type Repository } from 'typeorm';
 import type { SwapiClient } from '../swapi/swapi.client.js';
 import { MovieSortField, SortOrder } from './dto/list-movies-query.dto.js';
 import type { Movie } from './entities/movie.entity.js';
@@ -39,6 +43,7 @@ describe('MoviesService', () => {
 
     const mocks = {
       createQueryBuilder: vi.fn().mockReturnValue(qbMocks),
+      find: vi.fn().mockResolvedValue([]),
       findOne: vi.fn(),
       create: vi.fn((input: unknown) => input),
       save: vi.fn(),
@@ -51,6 +56,7 @@ describe('MoviesService', () => {
 
     const repo = {
       createQueryBuilder: mocks.createQueryBuilder,
+      find: mocks.find,
       findOne: mocks.findOne,
       create: mocks.create,
       save: mocks.save,
@@ -276,5 +282,63 @@ describe('MoviesService', () => {
     await expect(service.remove('missing-id')).rejects.toThrow(
       new NotFoundException('Movie with id "missing-id" does not exist'),
     );
+  });
+
+  it('throws ConflictException when create or update violates unique title + releaseDate', async () => {
+    const { service, mocks } = createService();
+    const uniqueError = new QueryFailedError('INSERT INTO movies', [], {
+      code: '23505',
+    } as unknown as Error);
+    mocks.save.mockRejectedValueOnce(uniqueError);
+    mocks.update.mockRejectedValueOnce(uniqueError);
+
+    await expect(
+      service.create({
+        title: 'A New Hope',
+        director: 'George Lucas',
+        producer: 'Gary Kurtz',
+        releaseDate: '1977-05-25',
+      }),
+    ).rejects.toThrow(ConflictException);
+
+    await expect(
+      service.update('movie-1', { title: 'A New Hope' }),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('deduplicates SWAPI payloads by swapiUid and links matching manual movies before upsert', async () => {
+    const { service, mocks } = createService();
+    const manualMovie = makeMovie({
+      id: 'manual-uuid-1',
+      swapiUid: null,
+      title: 'a new hope',
+      releaseDate: '1977-05-25',
+    });
+    const filmV1 = {
+      swapiUid: '1',
+      title: 'A New Hope',
+      episodeId: 4,
+      openingCrawl: 'Old crawl',
+      director: 'George Lucas',
+      producer: 'Gary Kurtz',
+      releaseDate: '1977-05-25',
+      swapiUrl: 'https://www.swapi.tech/api/films/1',
+    };
+    const filmV2 = {
+      ...filmV1,
+      openingCrawl: 'Latest crawl',
+    };
+
+    mocks.fetchFilms.mockResolvedValue([filmV1, filmV2]);
+    mocks.find.mockResolvedValue([manualMovie]);
+
+    const result = await service.syncFromSwapi();
+
+    expect(mocks.update).toHaveBeenCalledWith(
+      { id: 'manual-uuid-1' },
+      { swapiUid: '1' },
+    );
+    expect(mocks.upsert).toHaveBeenCalledWith([filmV2], ['swapiUid']);
+    expect(result.synced).toBe(1);
   });
 });

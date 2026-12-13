@@ -223,6 +223,26 @@ function createInMemoryRepositories(stores: InMemoryStores) {
         },
       };
     }),
+    find: vi.fn(
+      async ({
+        where,
+      }: {
+        where?: {
+          swapiUid?: { _type?: string };
+          releaseDate?: { _value?: string[] };
+        };
+      }) => {
+        const wantsNullUid = where?.swapiUid?._type === 'isNull';
+        const releaseDates = where?.releaseDate?._value;
+        return [...stores.movies.values()].filter((m) => {
+          if (wantsNullUid && m.swapiUid !== null) return false;
+          if (releaseDates && !releaseDates.includes(m.releaseDate)) {
+            return false;
+          }
+          return true;
+        });
+      },
+    ),
     findOne: vi.fn(async ({ where }: { where: { id: string } }) => {
       return stores.movies.get(where.id) ?? null;
     }),
@@ -235,6 +255,19 @@ function createInMemoryRepositories(stores: InMemoryStores) {
       }),
     ),
     save: vi.fn(async (entity: Movie) => {
+      for (const existing of stores.movies.values()) {
+        if (existing.id === entity.id) continue;
+        const sameTitleAndDate =
+          existing.title.toLowerCase() === entity.title.toLowerCase() &&
+          existing.releaseDate === entity.releaseDate;
+        const sameSwapiUid =
+          entity.swapiUid !== null && existing.swapiUid === entity.swapiUid;
+        if (sameTitleAndDate || sameSwapiUid) {
+          throw new QueryFailedError('INSERT INTO movies', [], {
+            code: '23505',
+          } as unknown as Error);
+        }
+      }
       const saved = cloneMovie(entity);
       stores.movies.set(saved.id, saved);
       return cloneMovie(saved);
@@ -242,10 +275,24 @@ function createInMemoryRepositories(stores: InMemoryStores) {
     update: vi.fn(async ({ id }: { id: string }, partial: Partial<Movie>) => {
       const existing = stores.movies.get(id);
       if (!existing) return { affected: 0 };
-      stores.movies.set(
-        id,
-        cloneMovie(existing, { ...partial, updatedAt: new Date() }),
-      );
+      const candidate = cloneMovie(existing, {
+        ...partial,
+        updatedAt: new Date(),
+      });
+      for (const other of stores.movies.values()) {
+        if (other.id === id) continue;
+        const sameTitleAndDate =
+          other.title.toLowerCase() === candidate.title.toLowerCase() &&
+          other.releaseDate === candidate.releaseDate;
+        const sameSwapiUid =
+          candidate.swapiUid !== null && other.swapiUid === candidate.swapiUid;
+        if (sameTitleAndDate || sameSwapiUid) {
+          throw new QueryFailedError('UPDATE movies', [], {
+            code: '23505',
+          } as unknown as Error);
+        }
+      }
+      stores.movies.set(id, candidate);
       return { affected: 1 };
     }),
     delete: vi.fn(async ({ id }: { id: string }) => {
@@ -1079,6 +1126,55 @@ describe('Endpoint Security Audit Suite (e2e)', () => {
           .sort((a, b) => a - b);
         expect(deleteStatuses).toEqual([204, 404, 404, 404, 404]);
         expect(concCtx.stores.movies.size).toBe(0);
+      } finally {
+        await concCtx.app.close();
+      }
+    });
+
+    it('rejects duplicate manual movies with 409 and links a matching manual movie during SWAPI sync', async () => {
+      const concCtx = await createSecurityTestApp();
+
+      try {
+        const server = concCtx.app.getHttpServer();
+        const admin = await concCtx.seedUser(
+          'dedup-admin@rebellion.org',
+          'AdminPass2026!',
+          UserRole.ADMIN,
+        );
+        const token = (await concCtx.tokenService.issue(admin.id)).accessToken;
+
+        const manual = await request(server)
+          .post('/movies')
+          .set('Authorization', `Bearer ${token}`)
+          .send({
+            title: '  a new hope  ',
+            director: 'George Lucas',
+            producer: 'Gary Kurtz',
+            releaseDate: '1977-05-25',
+          })
+          .expect(201);
+
+        await request(server)
+          .post('/movies')
+          .set('Authorization', `Bearer ${token}`)
+          .send({
+            title: 'A New Hope',
+            director: 'George Lucas',
+            producer: 'Gary Kurtz',
+            releaseDate: '1977-05-25',
+          })
+          .expect(409);
+
+        await request(server)
+          .post('/movies/sync')
+          .set('Authorization', `Bearer ${token}`)
+          .expect(200);
+
+        expect(concCtx.stores.movies.size).toBe(1);
+        const linked = concCtx.stores.movies.get(manual.body.id);
+        expect(linked).toBeDefined();
+        expect(linked?.swapiUid).toBe('1');
+        expect(linked?.title).toBe('A New Hope');
       } finally {
         await concCtx.app.close();
       }

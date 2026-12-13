@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   IsDateString,
   IsInt,
@@ -14,8 +15,12 @@ import {
 
 const MAX_PG_INT = 2_147_483_647;
 
+const trimString = ({ value }: { value: unknown }): unknown =>
+  typeof value === 'string' ? value.trim() : value;
+
 export class CreateMovieDto {
   @ApiProperty({ example: 'Rogue One: A Star Wars Story' })
+  @Transform(trimString)
   @IsString()
   @MinLength(1)
   @MaxLength(255)
@@ -40,12 +45,14 @@ export class CreateMovieDto {
   openingCrawl?: string;
 
   @ApiProperty({ example: 'Gareth Edwards' })
+  @Transform(trimString)
   @IsString()
   @MinLength(1)
   @MaxLength(255)
   director: string;
 
   @ApiProperty({ example: 'Kathleen Kennedy' })
+  @Transform(trimString)
   @IsString()
   @MinLength(1)
   @MaxLength(255)

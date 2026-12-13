@@ -15,6 +15,7 @@ import {
   ApiBadGatewayResponse,
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNoContentResponse,
@@ -111,6 +112,9 @@ export class MoviesController {
     type: MovieResponseDto,
   })
   @ApiBadRequestResponse({ description: 'Invalid movie payload' })
+  @ApiConflictResponse({
+    description: 'A movie with this title and release date already exists',
+  })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT' })
   @ApiForbiddenResponse({ description: 'Requires ADMIN role' })
   create(@Body() dto: CreateMovieDto): Promise<MovieResponseDto> {
@@ -128,6 +132,9 @@ export class MoviesController {
   })
   @ApiBadRequestResponse({
     description: 'Invalid movie UUID, empty update payload, or invalid field values',
+  })
+  @ApiConflictResponse({
+    description: 'A movie with this title and release date already exists',
   })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT' })
   @ApiForbiddenResponse({ description: 'Requires ADMIN role' })
