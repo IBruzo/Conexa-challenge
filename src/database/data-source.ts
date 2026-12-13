@@ -9,6 +9,10 @@ export const AppDataSource = new DataSource({
   url:
     process.env.DATABASE_URL ??
     'postgresql://postgres:postgres@localhost:5432/conexa_movies',
+  ssl:
+    process.env.DATABASE_SSL === 'true'
+      ? { rejectUnauthorized: true }
+      : false,
   entities: [User, Movie],
   migrations: [InitialSchema1700000000000],
   synchronize: false,

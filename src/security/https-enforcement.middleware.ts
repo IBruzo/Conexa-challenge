@@ -2,6 +2,7 @@ import type { NextFunction, Request, RequestHandler, Response } from 'express';
 
 export const SAFE_HOST_PATTERN = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/;
 const REDIRECTABLE_METHODS = new Set(['GET', 'HEAD']);
+const HEALTH_PATHS = new Set(['/health', '/health/']);
 
 export interface HttpsEnforcementOptions {
   readonly forceHttps: boolean;
@@ -18,12 +19,16 @@ export function createHttpsEnforcementMiddleware(
   }
 
   return (req: Request, res: Response, next: NextFunction) => {
-    if (req.secure) {
+    const method = req.method.toUpperCase();
+    if (
+      req.secure ||
+      (REDIRECTABLE_METHODS.has(method) && HEALTH_PATHS.has(req.path))
+    ) {
       next();
       return;
     }
 
-    if (REDIRECTABLE_METHODS.has(req.method.toUpperCase())) {
+    if (REDIRECTABLE_METHODS.has(method)) {
       const targetHost = options.redirectHost ?? req.headers.host;
       if (!targetHost || !SAFE_HOST_PATTERN.test(targetHost)) {
         res.status(400).json({

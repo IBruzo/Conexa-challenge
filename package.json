@@ -21,7 +21,7 @@
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "migration:run": "node --env-file=.env ./node_modules/tsx/dist/cli.mjs ./node_modules/typeorm/cli.js migration:run -d src/database/data-source.ts",
-    "migration:revert": "node --env-file=.env ./node_modules/typeorm/cli.js migration:revert -d dist/src/database/data-source.js",
+    "migration:revert": "node --env-file=.env ./node_modules/tsx/dist/cli.mjs ./node_modules/typeorm/cli.js migration:revert -d src/database/data-source.ts",
     "seed": "node --env-file=.env ./node_modules/tsx/dist/cli.mjs src/database/seed.ts"
   },
   "dependencies": {

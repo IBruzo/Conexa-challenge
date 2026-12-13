@@ -804,6 +804,11 @@ describe('Endpoint Security Audit Suite (e2e)', () => {
           .set('X-Forwarded-Proto', 'https')
           .send({ email: 'a@b.com', password: 'Password123!' })
           .expect(426);
+
+        const healthRes = await request(server).get('/health').expect(200);
+        expect(healthRes.body.status).toBe('ok');
+
+        await request(server).post('/health').expect(426);
       } finally {
         await strictCtx.app.close();
       }

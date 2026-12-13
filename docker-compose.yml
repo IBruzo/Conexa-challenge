@@ -30,8 +30,11 @@ services:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: 3000
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-conexa_movies}
+      DATABASE_SSL: ${DATABASE_SSL:-false}
       JWT_SECRET: ${JWT_SECRET:-replace-with-a-strong-secret-at-least-32-chars-long}
       JWT_TTL: ${JWT_TTL:-15m}
+      FORCE_HTTPS: ${FORCE_HTTPS:-}
+      ENABLE_SWAGGER: ${ENABLE_SWAGGER:-}
       SWAPI_BASE_URL: ${SWAPI_BASE_URL:-https://www.swapi.tech/api}
       SWAPI_TIMEOUT_MS: ${SWAPI_TIMEOUT_MS:-10000}
       ENABLE_CRON: ${ENABLE_CRON:-true}

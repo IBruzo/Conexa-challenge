@@ -28,36 +28,43 @@ NestJS API for managing Star Wars movies synced from [swapi.tech](https://www.sw
 | `DELETE` | `/movies/:id` | `ADMIN` only |
 | `POST` | `/movies/sync` | `ADMIN` only (also runs daily via cron) |
 
-## Local setup
+## Local setup (Docker — recommended)
 
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
+Only Docker is required. The compose stack starts PostgreSQL, runs migrations, seeds the initial admin user, and boots the API on port `3000`.
 
-2. Copy the example environment file and set a `JWT_SECRET` of at least 32 characters:
+1. *(Optional)* Copy `.env.example` to `.env` if you want to customize credentials or ports:
    ```bash
    cp .env.example .env
    ```
 
-3. Start PostgreSQL:
+2. Build and start the full stack:
    ```bash
-   docker compose up -d
+   docker compose up -d --build
    ```
 
-4. Run migrations and seed the initial admin account:
-   ```bash
-   npm run migration:run
-   npm run seed
-   ```
-   The seed script reads `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `ADMIN_NAME` from `.env` (defaults: `admin@conexa.local` / `Admin1234!`). In production, `seed.ts` refuses the default password.
+3. Verify the API is ready:
+   - Health check: `http://localhost:3000/health`
+   - Swagger UI: `http://localhost:3000/api/docs` (disabled by default in production unless `ENABLE_SWAGGER=true`)
 
-5. Start the API:
+   The container startup automatically seeds the initial admin account using `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `ADMIN_NAME` (defaults: `admin@conexa.local` / `Admin1234!`). In production, `seed.ts` refuses the default password.
+
+4. Stop the stack (add `-v` to also wipe the Postgres volume):
    ```bash
-   npm run start:dev
+   docker compose down
    ```
 
-6. Open Swagger docs at `http://localhost:3000/api/docs` (disabled by default in production unless `ENABLE_SWAGGER=true`).
+### Alternative: run the API locally with Node.js
+
+If you want hot-reload development outside Docker:
+
+```bash
+cp .env.example .env
+npm install
+docker compose up -d postgres
+npm run migration:run
+npm run seed
+npm run start:dev
+```
 
 ## Testing and quality
 
@@ -67,3 +74,9 @@ npm run test:e2e  # E2E and security tests (Vitest + Supertest)
 npm run lint      # Type-aware lint (oxlint)
 npm run build     # Production build
 ```
+
+## AI-assisted development (`pstack`)
+
+- **Structured playbooks over free-form generation**: Tasks were broken into small, verifiable iterations—scaffolding the domain and migrations first, then incrementally adding replica-safe cron locking, pagination, SWAPI retry/schema resilience, HTTP security hardening, and Docker packaging.
+- **Engineering principles enforced by workflow**: `pstack` playbooks guided boundary validation (Zod env/SWAPI schemas, strict DTO whitelisting), minimal abstractions, and adversarial security/requirement reviews to catch issues like mass assignment, JWT tampering, HTTPS redirect edge cases, and SSL/migration mismatches.
+- **Verification-first loop**: Every AI-assisted change was gated against real execution—Vitest unit tests, the Supertest E2E and security audit suite, type-aware linting (`oxlint`), and `nest build`—with human review steering architecture and scope decisions.
