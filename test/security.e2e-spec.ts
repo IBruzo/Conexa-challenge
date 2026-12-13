@@ -130,12 +130,99 @@ function createInMemoryRepositories(stores: InMemoryStores) {
   };
 
   const movieRepo = {
-    findAndCount: vi.fn(
-      async ({ skip = 0, take = 20 }: { skip?: number; take?: number }) => {
-        const all = [...stores.movies.values()];
-        return [all.slice(skip, skip + take), all.length];
-      },
-    ),
+    createQueryBuilder: vi.fn(() => {
+      let searchTerm: string | undefined;
+      let directorTerm: string | undefined;
+      let episodeIdFilter: number | undefined;
+      const orderBys: Array<{ field: keyof Movie; direction: 'ASC' | 'DESC' }> =
+        [];
+      let skipVal = 0;
+      let takeVal = 20;
+
+      const stripLike = (pattern: string) =>
+        pattern
+          .replace(/^%|%$/g, '')
+          .replace(/\\([%_\\])/g, '$1')
+          .toLowerCase();
+
+      return {
+        andWhere(
+          _clause: string,
+          params?: {
+            search?: string;
+            director?: string;
+            episodeId?: number;
+          },
+        ) {
+          if (params?.search) searchTerm = stripLike(params.search);
+          if (params?.director) directorTerm = stripLike(params.director);
+          if (params?.episodeId !== undefined) {
+            episodeIdFilter = params.episodeId;
+          }
+          return this;
+        },
+        orderBy(column: string, direction: 'ASC' | 'DESC' = 'ASC') {
+          orderBys.length = 0;
+          orderBys.push({
+            field: column.replace(/^movie\./, '') as keyof Movie,
+            direction,
+          });
+          return this;
+        },
+        addOrderBy(column: string, direction: 'ASC' | 'DESC' = 'ASC') {
+          orderBys.push({
+            field: column.replace(/^movie\./, '') as keyof Movie,
+            direction,
+          });
+          return this;
+        },
+        skip(val: number) {
+          skipVal = val;
+          return this;
+        },
+        take(val: number) {
+          takeVal = val;
+          return this;
+        },
+        async getManyAndCount() {
+          let results = [...stores.movies.values()];
+          if (searchTerm) {
+            results = results.filter(
+              (m) =>
+                m.title.toLowerCase().includes(searchTerm!) ||
+                m.director.toLowerCase().includes(searchTerm!) ||
+                m.producer.toLowerCase().includes(searchTerm!),
+            );
+          }
+          if (directorTerm) {
+            results = results.filter((m) =>
+              m.director.toLowerCase().includes(directorTerm!),
+            );
+          }
+          if (episodeIdFilter !== undefined) {
+            results = results.filter((m) => m.episodeId === episodeIdFilter);
+          }
+          results.sort((a, b) => {
+            for (const { field, direction } of orderBys) {
+              const av = a[field];
+              const bv = b[field];
+              if (av === bv) continue;
+              if (av === null || av === undefined) return 1;
+              if (bv === null || bv === undefined) return -1;
+              const cmp =
+                av instanceof Date && bv instanceof Date
+                  ? av.getTime() - bv.getTime()
+                  : typeof av === 'number' && typeof bv === 'number'
+                    ? av - bv
+                    : String(av).localeCompare(String(bv));
+              if (cmp !== 0) return direction === 'DESC' ? -cmp : cmp;
+            }
+            return 0;
+          });
+          return [results.slice(skipVal, skipVal + takeVal), results.length];
+        },
+      };
+    }),
     findOne: vi.fn(async ({ where }: { where: { id: string } }) => {
       return stores.movies.get(where.id) ?? null;
     }),
@@ -683,6 +770,70 @@ describe('Endpoint Security Audit Suite (e2e)', () => {
       await request(server).get('/movies?page=10001').expect(400);
       await request(server).get('/movies?limit=101').expect(400);
       await request(server).get('/movies?page=0').expect(400);
+      await request(server).get('/movies?sortBy=password').expect(400);
+      await request(server).get('/movies?order=RANDOM').expect(400);
+      await request(server).get('/movies?episodeId=0').expect(400);
+      await request(server).get(`/movies?search=${'a'.repeat(101)}`).expect(400);
+    });
+
+    it('supports filtering by search, director, episodeId and sorting on GET /movies', async () => {
+      const server = ctx.app.getHttpServer();
+
+      await request(server)
+        .post('/movies')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          title: 'A New Hope',
+          episodeId: 4,
+          director: 'George Lucas',
+          producer: 'Gary Kurtz',
+          releaseDate: '1977-05-25',
+        })
+        .expect(201);
+
+      await request(server)
+        .post('/movies')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          title: 'Return of the Jedi',
+          episodeId: 6,
+          director: 'Richard Marquand',
+          producer: 'Howard G. Kazanjian',
+          releaseDate: '1983-05-25',
+        })
+        .expect(201);
+
+      const bySearch = await request(server)
+        .get('/movies?search=hope')
+        .expect(200);
+      expect(bySearch.body.data.map((m: { title: string }) => m.title)).toEqual(
+        ['A New Hope'],
+      );
+
+      const byDirector = await request(server)
+        .get('/movies?director=kershner')
+        .expect(200);
+      expect(
+        byDirector.body.data.map((m: { title: string }) => m.title),
+      ).toEqual(['The Empire Strikes Back']);
+
+      const byEpisode = await request(server)
+        .get('/movies?episodeId=6')
+        .expect(200);
+      expect(
+        byEpisode.body.data.map((m: { title: string }) => m.title),
+      ).toEqual(['Return of the Jedi']);
+
+      const sortedDesc = await request(server)
+        .get('/movies?sortBy=title&order=desc')
+        .expect(200);
+      expect(
+        sortedDesc.body.data.map((m: { title: string }) => m.title),
+      ).toEqual([
+        'The Empire Strikes Back',
+        'Return of the Jedi',
+        'A New Hope',
+      ]);
     });
   });
 

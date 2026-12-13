@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { MovieSortField, SortOrder } from './dto/list-movies-query.dto.js';
 import { MoviesController } from './movies.controller.js';
 import type { MoviesService } from './movies.service.js';
 
@@ -30,7 +31,12 @@ describe('MoviesController', () => {
     mocks.update.mockResolvedValue({ id: movieId, title: 'Rogue One (Updated)' });
     mocks.remove.mockResolvedValue(undefined);
 
-    const query = { page: 1, limit: 20 };
+    const query = {
+      page: 1,
+      limit: 20,
+      sortBy: MovieSortField.RELEASE_DATE,
+      order: SortOrder.ASC,
+    };
     await expect(controller.findAll(query)).resolves.toMatchObject({ data: [] });
     expect(mocks.findAll).toHaveBeenCalledWith(query);
 

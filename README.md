@@ -1,6 +1,30 @@
 # Conexa Star Wars Movies API
 
-NestJS API for managing Star Wars movies synced from [swapi.tech](https://www.swapi.tech/), backed by PostgreSQL and TypeORM with JWT authentication, role-based access control (`REGULAR` and `ADMIN`), rate limiting, HTTPS enforcement, Swagger docs, and Vitest tests.
+```text
+               ________
+          _,.-Y  |  |  Y-._
+      .-~"   ||  |  |  |   "-.
+      I" ""=="|" !""! "|"[]""|     _____
+      L__  [] |..------|:   _[----I" .-{"-.
+     I___|  ..| l______|l_ [__L]_[I_/r(=}=-P
+    [L______L_[________]______j~  '-=c_]/=-^
+     \_I_j.--.\==I|I==_/.--L_]
+       [_((==)[`-----"](==)j
+          I--I"~~"""~~"I--I
+          |[]|         |[]|
+          l__j         l__j
+          |!!|         |!!|
+          |..|         |..|
+          ([])         ([])
+          ]--[         ]--[
+          [_L]         [_L]  -Row  (the Ascii-Wizard of Oz)
+         /|..|\       /|..|\
+        `=}--{='     `=}--{='
+       .-^--r-^-.   .-^--r-^-.
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+```
+
+NestJS API for managing Star Wars movies synced from [swapi.tech](https://www.swapi.tech/), backed by PostgreSQL and TypeORM with JWT authentication, role-based access control (`REGULAR` and `ADMIN`), filtering & sorting, rate limiting, HTTPS enforcement, structured logging, Swagger docs, and Vitest tests.
 
 ## Architecture
 
@@ -22,7 +46,7 @@ NestJS API for managing Star Wars movies synced from [swapi.tech](https://www.sw
 | `POST` | `/auth/signup` | Public (creates `REGULAR`) |
 | `POST` | `/auth/login` | Public |
 | `GET` | `/auth/me` | Any authenticated user |
-| `GET` | `/movies` | Public |
+| `GET` | `/movies` | Public (paginated, filterable & sortable) |
 | `GET` | `/movies/:id` | `REGULAR` only (`ADMIN` gets `403`) |
 | `POST` | `/movies` | `ADMIN` only |
 | `PATCH` | `/movies/:id` | `ADMIN` only |
@@ -84,9 +108,11 @@ All endpoints can be tested interactively in Swagger UI (`http://localhost:3000/
      -H "Authorization: Bearer $ADMIN_TOKEN"
    ```
 
-3. **List movies publicly (paginated):**
+3. **List, filter, and sort movies publicly:**
    ```bash
    curl -s "http://localhost:3000/movies?page=1&limit=10"
+   curl -s "http://localhost:3000/movies?search=hope&sortBy=title&order=desc"
+   curl -s "http://localhost:3000/movies?director=Lucas&episodeId=4"
    ```
 
 4. **Sign up as a `REGULAR` user and fetch movie details (`REGULAR` only — `ADMIN` receives `403`):**

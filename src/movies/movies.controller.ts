@@ -48,12 +48,14 @@ export class MoviesController {
 
   @Public()
   @Get()
-  @ApiOperation({ summary: 'List movies with pagination (public)' })
+  @ApiOperation({
+    summary: 'List movies with pagination, filtering, and sorting (public)',
+  })
   @ApiOkResponse({
     description: 'Paginated list of movies',
     type: PaginatedMoviesResponseDto,
   })
-  @ApiBadRequestResponse({ description: 'Invalid pagination query parameters' })
+  @ApiBadRequestResponse({ description: 'Invalid query parameters' })
   findAll(
     @Query() query: ListMoviesQueryDto,
   ): Promise<PaginatedMoviesResponseDto> {

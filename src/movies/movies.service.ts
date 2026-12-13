@@ -8,7 +8,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { SwapiClient } from '../swapi/swapi.client.js';
 import type { CreateMovieDto } from './dto/create-movie.dto.js';
-import type { ListMoviesQueryDto } from './dto/list-movies-query.dto.js';
+import {
+  MovieSortField,
+  SortOrder,
+  type ListMoviesQueryDto,
+} from './dto/list-movies-query.dto.js';
 import {
   MovieResponseDto,
   type PaginatedMoviesResponseDto,
@@ -16,6 +20,17 @@ import {
 } from './dto/movie-response.dto.js';
 import type { UpdateMovieDto } from './dto/update-movie.dto.js';
 import { Movie } from './entities/movie.entity.js';
+
+const SORT_COLUMN_MAP: Record<MovieSortField, string> = {
+  [MovieSortField.RELEASE_DATE]: 'movie.releaseDate',
+  [MovieSortField.TITLE]: 'movie.title',
+  [MovieSortField.EPISODE_ID]: 'movie.episodeId',
+  [MovieSortField.CREATED_AT]: 'movie.createdAt',
+};
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
 
 @Injectable()
 export class MoviesService {
@@ -28,17 +43,42 @@ export class MoviesService {
   ) {}
 
   async findAll(
-    query: Pick<ListMoviesQueryDto, 'page' | 'limit'>,
+    query: Partial<ListMoviesQueryDto>,
   ): Promise<PaginatedMoviesResponseDto> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const skip = (page - 1) * limit;
+    const sortBy = query.sortBy ?? MovieSortField.RELEASE_DATE;
+    const order = query.order ?? SortOrder.ASC;
 
-    const [movies, total] = await this.moviesRepository.findAndCount({
-      order: { releaseDate: 'ASC', title: 'ASC' },
-      skip,
-      take: limit,
-    });
+    const qb = this.moviesRepository.createQueryBuilder('movie');
+
+    if (query.search) {
+      qb.andWhere(
+        "(movie.title ILIKE :search ESCAPE '\\' OR movie.director ILIKE :search ESCAPE '\\' OR movie.producer ILIKE :search ESCAPE '\\')",
+        { search: `%${escapeLikePattern(query.search)}%` },
+      );
+    }
+
+    if (query.director) {
+      qb.andWhere("movie.director ILIKE :director ESCAPE '\\'", {
+        director: `%${escapeLikePattern(query.director)}%`,
+      });
+    }
+
+    if (query.episodeId !== undefined) {
+      qb.andWhere('movie.episodeId = :episodeId', {
+        episodeId: query.episodeId,
+      });
+    }
+
+    qb.orderBy(SORT_COLUMN_MAP[sortBy], order);
+    if (sortBy !== MovieSortField.TITLE) {
+      qb.addOrderBy('movie.title', 'ASC');
+    }
+    qb.addOrderBy('movie.id', 'ASC').skip(skip).take(limit);
+
+    const [movies, total] = await qb.getManyAndCount();
 
     return {
       data: movies.map((movie) => MovieResponseDto.fromEntity(movie)),

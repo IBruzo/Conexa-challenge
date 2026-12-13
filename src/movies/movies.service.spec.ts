@@ -2,6 +2,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { Repository } from 'typeorm';
 import type { SwapiClient } from '../swapi/swapi.client.js';
+import { MovieSortField, SortOrder } from './dto/list-movies-query.dto.js';
 import type { Movie } from './entities/movie.entity.js';
 import { MoviesService } from './movies.service.js';
 
@@ -22,8 +23,22 @@ const makeMovie = (overrides: Partial<Movie> = {}): Movie => ({
 
 describe('MoviesService', () => {
   const createService = () => {
+    const qbMocks = {
+      andWhere: vi.fn(),
+      orderBy: vi.fn(),
+      addOrderBy: vi.fn(),
+      skip: vi.fn(),
+      take: vi.fn(),
+      getManyAndCount: vi.fn(),
+    };
+    qbMocks.andWhere.mockReturnValue(qbMocks);
+    qbMocks.orderBy.mockReturnValue(qbMocks);
+    qbMocks.addOrderBy.mockReturnValue(qbMocks);
+    qbMocks.skip.mockReturnValue(qbMocks);
+    qbMocks.take.mockReturnValue(qbMocks);
+
     const mocks = {
-      findAndCount: vi.fn(),
+      createQueryBuilder: vi.fn().mockReturnValue(qbMocks),
       findOne: vi.fn(),
       create: vi.fn((input: unknown) => input),
       save: vi.fn(),
@@ -31,10 +46,11 @@ describe('MoviesService', () => {
       delete: vi.fn(),
       upsert: vi.fn(),
       fetchFilms: vi.fn(),
+      qb: qbMocks,
     };
 
     const repo = {
-      findAndCount: mocks.findAndCount,
+      createQueryBuilder: mocks.createQueryBuilder,
       findOne: mocks.findOne,
       create: mocks.create,
       save: mocks.save,
@@ -53,18 +69,20 @@ describe('MoviesService', () => {
     };
   };
 
-  it('paginates movies and computes totalPages', async () => {
+  it('paginates movies and applies default releaseDate ASC sorting', async () => {
     const { service, mocks } = createService();
     const movie = makeMovie();
-    mocks.findAndCount.mockResolvedValue([[movie], 5]);
+    mocks.qb.getManyAndCount.mockResolvedValue([[movie], 5]);
 
     const result = await service.findAll({ page: 2, limit: 2 });
 
-    expect(mocks.findAndCount).toHaveBeenCalledWith({
-      order: { releaseDate: 'ASC', title: 'ASC' },
-      skip: 2,
-      take: 2,
-    });
+    expect(mocks.createQueryBuilder).toHaveBeenCalledWith('movie');
+    expect(mocks.qb.andWhere).not.toHaveBeenCalled();
+    expect(mocks.qb.orderBy).toHaveBeenCalledWith('movie.releaseDate', 'ASC');
+    expect(mocks.qb.addOrderBy).toHaveBeenCalledWith('movie.title', 'ASC');
+    expect(mocks.qb.addOrderBy).toHaveBeenCalledWith('movie.id', 'ASC');
+    expect(mocks.qb.skip).toHaveBeenCalledWith(2);
+    expect(mocks.qb.take).toHaveBeenCalledWith(2);
     expect(result.data).toHaveLength(1);
     expect(result.data[0].title).toBe('A New Hope');
     expect(result.meta).toEqual({
@@ -75,9 +93,43 @@ describe('MoviesService', () => {
     });
   });
 
+  it('applies escaped LIKE filters, episodeId filter, and custom sort order', async () => {
+    const { service, mocks } = createService();
+    mocks.qb.getManyAndCount.mockResolvedValue([[makeMovie()], 1]);
+
+    await service.findAll({
+      page: 1,
+      limit: 10,
+      search: '100%_hope\\test',
+      director: 'Geo_rge',
+      episodeId: 4,
+      sortBy: MovieSortField.TITLE,
+      order: SortOrder.DESC,
+    });
+
+    expect(mocks.qb.andWhere).toHaveBeenNthCalledWith(
+      1,
+      "(movie.title ILIKE :search ESCAPE '\\' OR movie.director ILIKE :search ESCAPE '\\' OR movie.producer ILIKE :search ESCAPE '\\')",
+      { search: '%100\\%\\_hope\\\\test%' },
+    );
+    expect(mocks.qb.andWhere).toHaveBeenNthCalledWith(
+      2,
+      "movie.director ILIKE :director ESCAPE '\\'",
+      { director: '%Geo\\_rge%' },
+    );
+    expect(mocks.qb.andWhere).toHaveBeenNthCalledWith(
+      3,
+      'movie.episodeId = :episodeId',
+      { episodeId: 4 },
+    );
+    expect(mocks.qb.orderBy).toHaveBeenCalledWith('movie.title', 'DESC');
+    expect(mocks.qb.addOrderBy).toHaveBeenCalledTimes(1);
+    expect(mocks.qb.addOrderBy).toHaveBeenCalledWith('movie.id', 'ASC');
+  });
+
   it('returns totalPages 0 when no movies exist', async () => {
     const { service, mocks } = createService();
-    mocks.findAndCount.mockResolvedValue([[], 0]);
+    mocks.qb.getManyAndCount.mockResolvedValue([[], 0]);
 
     const result = await service.findAll({ page: 1, limit: 20 });
 
