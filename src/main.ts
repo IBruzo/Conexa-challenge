@@ -9,6 +9,7 @@ async function bootstrap() {
   });
 
   app.enableCors();
+  app.enableShutdownHooks();
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

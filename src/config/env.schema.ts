@@ -13,6 +13,12 @@ export const envSchema = z.object({
   JWT_TTL: z.string().default('15m'),
   SWAPI_BASE_URL: z.string().url().default('https://www.swapi.tech/api'),
   SWAPI_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
+  ENABLE_CRON: z
+    .preprocess(
+      (val) => (typeof val === 'boolean' ? String(val) : val),
+      z.enum(['true', 'false']).default('true'),
+    )
+    .transform((val) => val === 'true'),
   ADMIN_EMAIL: z.string().email().default('admin@conexa.local'),
   ADMIN_PASSWORD: z.string().min(8).default('Admin1234!'),
   ADMIN_NAME: z.string().min(1).default('Admin User'),
