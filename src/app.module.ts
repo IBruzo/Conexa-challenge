@@ -4,14 +4,12 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthenticationModule } from '@nestjs/authentication';
 import { AuthorizationModule } from '@nestjs/authorization';
-import { createObserveModule } from '@nestjs/observe';
 import { AuthModule } from './auth/auth.module.js';
 import { validateEnv, type EnvConfig } from './config/env.schema.js';
 import { HealthModule } from './health/health.module.js';
 import { MoviesModule } from './movies/movies.module.js';
+import { RateLimitModule } from './security/rate-limit.module.js';
 import { UsersModule } from './users/users.module.js';
-
-export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
 @Module({
   imports: [
@@ -19,16 +17,14 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       isGlobal: true,
       validate: validateEnv,
     }),
-    ObserveModule.forRoot({
-      appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
-      appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
-      serviceId: 'conexa-movies-api',
-    }),
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<EnvConfig, true>) => ({
         type: 'postgres',
         url: config.get('DATABASE_URL', { infer: true }),
+        ssl: config.get('DATABASE_SSL', { infer: true })
+          ? { rejectUnauthorized: true }
+          : false,
         autoLoadEntities: true,
         synchronize: false,
       }),
@@ -45,6 +41,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       }),
     }),
     AuthorizationModule.forRoot(),
+    RateLimitModule,
     HealthModule,
     UsersModule,
     AuthModule,

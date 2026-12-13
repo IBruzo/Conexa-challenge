@@ -5,10 +5,14 @@ import {
   IsOptional,
   IsString,
   IsUrl,
+  Matches,
+  Max,
   MaxLength,
   Min,
   MinLength,
 } from 'class-validator';
+
+const MAX_PG_INT = 2_147_483_647;
 
 export class CreateMovieDto {
   @ApiProperty({ example: 'Rogue One: A Star Wars Story' })
@@ -21,11 +25,13 @@ export class CreateMovieDto {
   @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(MAX_PG_INT)
   episodeId?: number;
 
   @ApiPropertyOptional({ example: 'A rebellion built on hope...' })
   @IsOptional()
   @IsString()
+  @MaxLength(10_000)
   openingCrawl?: string;
 
   @ApiProperty({ example: 'Gareth Edwards' })
@@ -41,12 +47,15 @@ export class CreateMovieDto {
   producer: string;
 
   @ApiProperty({ example: '2016-12-16', description: 'ISO 8601 date (YYYY-MM-DD)' })
-  @IsDateString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'releaseDate must be a YYYY-MM-DD date string',
+  })
+  @IsDateString({ strict: true })
   releaseDate: string;
 
   @ApiPropertyOptional({ example: 'https://www.swapi.tech/api/films/99' })
   @IsOptional()
-  @IsUrl()
+  @IsUrl({ protocols: ['https'], require_protocol: true })
   @MaxLength(512)
   swapiUrl?: string;
 }

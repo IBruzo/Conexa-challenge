@@ -4,15 +4,17 @@ import { IsInt, IsOptional, Max, Min } from 'class-validator';
 
 export class ListMoviesQueryDto {
   @ApiPropertyOptional({
-    description: '1-based page number',
+    description: '1-based page number (max 10000)',
     default: 1,
     minimum: 1,
+    maximum: 10000,
     example: 1,
   })
   @IsOptional()
   @Type(() => Number)
   @IsInt({ message: 'page must be an integer' })
   @Min(1, { message: 'page must be at least 1' })
+  @Max(10_000, { message: 'page must not exceed 10000' })
   page = 1;
 
   @ApiPropertyOptional({

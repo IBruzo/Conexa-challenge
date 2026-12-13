@@ -6,6 +6,9 @@ import {
 } from '@nestjs/authentication';
 import { UsersService, type PublicUser } from '../users/users.service.js';
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 @Injectable()
 export class JwtAuthProvider extends JwtBearerProvider<PublicUser> {
   constructor(
@@ -17,7 +20,7 @@ export class JwtAuthProvider extends JwtBearerProvider<PublicUser> {
   }
 
   validate({ sub }: JwtClaims): Promise<PublicUser | null> | null {
-    if (!sub) return null;
+    if (!sub || !UUID_PATTERN.test(sub)) return null;
     return this.usersService.findById(sub);
   }
 }

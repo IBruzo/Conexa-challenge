@@ -23,10 +23,12 @@ import {
   ApiOperation,
   ApiServiceUnavailableResponse,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { Public } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
+import { Throttle } from '@nestjs/throttler';
 import { CreateMovieDto } from './dto/create-movie.dto.js';
 import { ListMoviesQueryDto } from './dto/list-movies-query.dto.js';
 import {
@@ -60,6 +62,7 @@ export class MoviesController {
   @Post('sync')
   @HttpCode(HttpStatus.OK)
   @Can(MoviePolicy, 'manage')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Synchronize movies from swapi.tech (ADMIN only)' })
   @ApiOkResponse({
@@ -68,6 +71,7 @@ export class MoviesController {
   })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT' })
   @ApiForbiddenResponse({ description: 'Requires ADMIN role' })
+  @ApiTooManyRequestsResponse({ description: 'Sync rate limit exceeded' })
   @ApiBadGatewayResponse({
     description: 'Star Wars API unreachable or returned an invalid response',
   })

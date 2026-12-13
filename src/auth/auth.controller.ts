@@ -1,4 +1,12 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  HttpStatus,
+  Post,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -7,10 +15,12 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { CurrentUser, Public } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
+import { Throttle } from '@nestjs/throttler';
 import { UserResponseDto } from '../users/dto/user-response.dto.js';
 import type { PublicUser } from '../users/users.service.js';
 import { AuthService } from './auth.service.js';
@@ -25,6 +35,9 @@ export class AuthController {
 
   @Public()
   @Post('signup')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
+  @Header('Pragma', 'no-cache')
   @ApiOperation({ summary: 'Register a new REGULAR user and return a JWT' })
   @ApiCreatedResponse({
     description: 'User created and JWT issued',
@@ -32,6 +45,7 @@ export class AuthController {
   })
   @ApiBadRequestResponse({ description: 'Invalid signup payload' })
   @ApiConflictResponse({ description: 'Email is already registered' })
+  @ApiTooManyRequestsResponse({ description: 'Too many signup attempts' })
   signup(@Body() dto: SignupDto): Promise<AuthResponseDto> {
     return this.authService.signup(dto);
   }
@@ -39,6 +53,9 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
+  @Header('Pragma', 'no-cache')
   @ApiOperation({ summary: 'Authenticate user and obtain a JWT access token' })
   @ApiOkResponse({
     description: 'Authentication succeeded',
@@ -46,12 +63,15 @@ export class AuthController {
   })
   @ApiBadRequestResponse({ description: 'Invalid login payload' })
   @ApiUnauthorizedResponse({ description: 'Invalid email or password' })
+  @ApiTooManyRequestsResponse({ description: 'Too many login attempts' })
   login(@Body() dto: LoginDto): Promise<AuthResponseDto> {
     return this.authService.login(dto);
   }
 
   @Get('me')
   @Can.Anyone()
+  @Header('Cache-Control', 'no-store')
+  @Header('Pragma', 'no-cache')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Return the currently authenticated user profile' })
   @ApiOkResponse({

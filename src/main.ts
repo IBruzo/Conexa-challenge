@@ -1,35 +1,32 @@
-import { ValidationPipe } from '@nestjs/common';
+import { ConsoleLogger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { AppModule, ObserveInstrument } from './app.module.js';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { configureApp } from './app.configure.js';
+import { AppModule } from './app.module.js';
+import type { EnvConfig } from './config/env.schema.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
-    instrument: ObserveInstrument,
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    logger: new ConsoleLogger({
+      json: isProduction,
+      logLevels: isProduction
+        ? ['log', 'warn', 'error', 'fatal']
+        : ['log', 'warn', 'error', 'fatal', 'debug'],
+      redact: ['password', 'authorization'],
+    }),
   });
 
-  app.enableCors();
-  app.enableShutdownHooks();
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
-  );
+  const config = app.get(ConfigService<EnvConfig, true>);
+  configureApp(app, config);
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('Conexa Star Wars Movies API')
-    .setDescription(
-      'Backend API for managing Star Wars movies synchronized from swapi.tech with JWT authentication and strict RBAC (REGULAR vs ADMIN).',
-    )
-    .setVersion('1.0.0')
-    .addBearerAuth()
-    .build();
+  const server = app.getHttpServer();
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
 
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('api/docs', app, document);
-
-  await app.listen(process.env.PORT ?? 3000);
+  const port = config.get('PORT', { infer: true });
+  await app.listen(port, '0.0.0.0');
 }
 await bootstrap();

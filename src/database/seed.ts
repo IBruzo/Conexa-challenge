@@ -4,12 +4,21 @@ import { User } from '../users/entities/user.entity.js';
 import { UserRole } from '../users/enums/user-role.enum.js';
 import { AppDataSource } from './data-source.js';
 
+const DEFAULT_ADMIN_PASSWORD = 'Admin1234!';
+
 async function seedAdmin(): Promise<void> {
   const adminEmail = (process.env.ADMIN_EMAIL ?? 'admin@conexa.local')
     .trim()
     .toLowerCase();
-  const adminPassword = process.env.ADMIN_PASSWORD ?? 'Admin1234!';
+  const adminPassword = process.env.ADMIN_PASSWORD ?? DEFAULT_ADMIN_PASSWORD;
   const adminName = process.env.ADMIN_NAME ?? 'Admin User';
+
+  if (
+    process.env.NODE_ENV === 'production' &&
+    adminPassword === DEFAULT_ADMIN_PASSWORD
+  ) {
+    throw new Error('Set a non-default ADMIN_PASSWORD before seeding production.');
+  }
 
   await AppDataSource.initialize();
   try {
