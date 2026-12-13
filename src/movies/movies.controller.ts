@@ -12,6 +12,7 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  ApiBadGatewayResponse,
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiCreatedResponse,
@@ -20,6 +21,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -66,6 +68,12 @@ export class MoviesController {
   })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid JWT' })
   @ApiForbiddenResponse({ description: 'Requires ADMIN role' })
+  @ApiBadGatewayResponse({
+    description: 'Star Wars API unreachable or returned an invalid response',
+  })
+  @ApiServiceUnavailableResponse({
+    description: 'Star Wars API rate limit exceeded',
+  })
   sync(): Promise<SyncMoviesResponseDto> {
     return this.moviesService.syncFromSwapi();
   }
