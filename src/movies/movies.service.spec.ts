@@ -148,4 +148,81 @@ describe('MoviesService', () => {
     expect(result.synced).toBe(1);
     expect(result.syncedAt).toBeTruthy();
   });
+
+  it('skips upsert when SWAPI returns no films', async () => {
+    const { service, mocks } = createService();
+    mocks.fetchFilms.mockResolvedValue([]);
+
+    const result = await service.syncFromSwapi();
+
+    expect(mocks.upsert).not.toHaveBeenCalled();
+    expect(result.synced).toBe(0);
+    expect(result.syncedAt).toBeTruthy();
+  });
+
+  it('creates a movie with nullable optional fields and swapiUid forced to null', async () => {
+    const { service, mocks } = createService();
+    const saved = makeMovie({
+      swapiUid: null,
+      title: 'Rogue One',
+      episodeId: null,
+      openingCrawl: null,
+      director: 'Gareth Edwards',
+      producer: 'Kathleen Kennedy',
+      releaseDate: '2016-12-16',
+      swapiUrl: null,
+    });
+    mocks.save.mockResolvedValue(saved);
+
+    const result = await service.create({
+      title: 'Rogue One',
+      director: 'Gareth Edwards',
+      producer: 'Kathleen Kennedy',
+      releaseDate: '2016-12-16',
+    });
+
+    expect(mocks.create).toHaveBeenCalledWith({
+      title: 'Rogue One',
+      episodeId: null,
+      openingCrawl: null,
+      director: 'Gareth Edwards',
+      producer: 'Kathleen Kennedy',
+      releaseDate: '2016-12-16',
+      swapiUrl: null,
+      swapiUid: null,
+    });
+    expect(result.title).toBe('Rogue One');
+    expect(result.swapiUid).toBeNull();
+  });
+
+  it('updates provided fields and returns the refreshed movie', async () => {
+    const { service, mocks } = createService();
+    const updated = makeMovie({ title: 'Star Wars: A New Hope' });
+    mocks.update.mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+    mocks.findOne.mockResolvedValue(updated);
+
+    const result = await service.update(updated.id, {
+      title: 'Star Wars: A New Hope',
+    });
+
+    expect(mocks.update).toHaveBeenCalledWith(
+      { id: updated.id },
+      { title: 'Star Wars: A New Hope' },
+    );
+    expect(result.title).toBe('Star Wars: A New Hope');
+  });
+
+  it('deletes an existing movie and throws NotFoundException when missing', async () => {
+    const { service, mocks } = createService();
+    mocks.delete
+      .mockResolvedValueOnce({ affected: 1, raw: [] })
+      .mockResolvedValueOnce({ affected: 0, raw: [] });
+
+    await expect(service.remove('existing-id')).resolves.toBeUndefined();
+    expect(mocks.delete).toHaveBeenCalledWith({ id: 'existing-id' });
+
+    await expect(service.remove('missing-id')).rejects.toThrow(
+      new NotFoundException('Movie with id "missing-id" does not exist'),
+    );
+  });
 });

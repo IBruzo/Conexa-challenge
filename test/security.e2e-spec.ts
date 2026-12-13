@@ -843,4 +843,79 @@ describe('Endpoint Security Audit Suite (e2e)', () => {
       }
     });
   });
+
+  describe('7. Concurrency & idempotency', () => {
+    it('allows only one 201 and rejects duplicates with 409 under concurrent signups for the same email', async () => {
+      const concCtx = await createSecurityTestApp();
+
+      try {
+        const server = concCtx.app.getHttpServer();
+        const emailVariants = [
+          'han.solo@rebellion.org',
+          'HAN.SOLO@rebellion.org',
+          '  han.solo@rebellion.org  ',
+          'Han.Solo@Rebellion.ORG',
+          'han.solo@REBELLION.org',
+        ];
+
+        const responses = await Promise.all(
+          emailVariants.map((email) =>
+            request(server).post('/auth/signup').send({
+              email,
+              name: 'Han Solo',
+              password: 'ValidPassword123!',
+            }),
+          ),
+        );
+
+        const statuses = responses.map((res) => res.status).sort((a, b) => a - b);
+        expect(statuses).toEqual([201, 409, 409, 409, 409]);
+        expect(concCtx.stores.users.size).toBe(1);
+      } finally {
+        await concCtx.app.close();
+      }
+    });
+
+    it('converges without duplicate movies under concurrent SWAPI syncs and handles concurrent deletes atomically', async () => {
+      const concCtx = await createSecurityTestApp();
+
+      try {
+        const server = concCtx.app.getHttpServer();
+        const admin = await concCtx.seedUser(
+          'sync-admin@rebellion.org',
+          'AdminPass2026!',
+          UserRole.ADMIN,
+        );
+        const token = (await concCtx.tokenService.issue(admin.id)).accessToken;
+
+        const syncResponses = await Promise.all(
+          Array.from({ length: 4 }, () =>
+            request(server)
+              .post('/movies/sync')
+              .set('Authorization', `Bearer ${token}`),
+          ),
+        );
+
+        expect(syncResponses.every((res) => res.status === 200)).toBe(true);
+        expect(concCtx.stores.movies.size).toBe(1);
+
+        const [syncedMovie] = [...concCtx.stores.movies.values()];
+        const deleteResponses = await Promise.all(
+          Array.from({ length: 5 }, () =>
+            request(server)
+              .delete(`/movies/${syncedMovie.id}`)
+              .set('Authorization', `Bearer ${token}`),
+          ),
+        );
+
+        const deleteStatuses = deleteResponses
+          .map((res) => res.status)
+          .sort((a, b) => a - b);
+        expect(deleteStatuses).toEqual([204, 404, 404, 404, 404]);
+        expect(concCtx.stores.movies.size).toBe(0);
+      } finally {
+        await concCtx.app.close();
+      }
+    });
+  });
 });
